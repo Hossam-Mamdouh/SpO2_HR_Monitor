@@ -70,14 +70,18 @@ jobs:
       - name: Build release firmware
         run: pio run --environment adafruit_qtpy_esp32c3
 
-      - name: Publish GitHub release
+      - name: Publish or update GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create '${{ github.ref_name }}' \
-            --title 'SpO2 & HR Monitor ${{ github.ref_name }}' \
-            --generate-notes \
-            .pio/build/adafruit_qtpy_esp32c3/firmware.bin \
-            .pio/build/adafruit_qtpy_esp32c3/firmware.elf \
-            .pio/build/adafruit_qtpy_esp32c3/bootloader.bin \
-            .pio/build/adafruit_qtpy_esp32c3/partitions.bin
+          TAG='${{ github.ref_name }}'
+          ASSETS='.pio/build/adafruit_qtpy_esp32c3/firmware.bin .pio/build/adafruit_qtpy_esp32c3/firmware.elf .pio/build/adafruit_qtpy_esp32c3/bootloader.bin .pio/build/adafruit_qtpy_esp32c3/partitions.bin'
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" $ASSETS --clobber
+          else
+            gh release create "$TAG" \
+              --title "SpO2 & HR Monitor $TAG" \
+              --generate-notes \
+              $ASSETS
+          fi
