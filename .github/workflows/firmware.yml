@@ -1,0 +1,83 @@
+name: Firmware CI/CD
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ESP32-C3 firmware
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Install PlatformIO
+        run: python -m pip install --upgrade platformio
+
+      - name: Build firmware
+        run: pio run --environment adafruit_qtpy_esp32c3
+
+      - name: Archive firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: spo2-hr-monitor-${{ github.sha }}
+          path: |
+            .pio/build/adafruit_qtpy_esp32c3/firmware.bin
+            .pio/build/adafruit_qtpy_esp32c3/firmware.elf
+            .pio/build/adafruit_qtpy_esp32c3/bootloader.bin
+            .pio/build/adafruit_qtpy_esp32c3/partitions.bin
+          if-no-files-found: error
+
+  release:
+    name: Publish tagged release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Install PlatformIO
+        run: python -m pip install --upgrade platformio
+
+      - name: Build release firmware
+        run: pio run --environment adafruit_qtpy_esp32c3
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create '${{ github.ref_name }}' \
+            --title 'SpO2 & HR Monitor ${{ github.ref_name }}' \
+            --generate-notes \
+            .pio/build/adafruit_qtpy_esp32c3/firmware.bin \
+            .pio/build/adafruit_qtpy_esp32c3/firmware.elf \
+            .pio/build/adafruit_qtpy_esp32c3/bootloader.bin \
+            .pio/build/adafruit_qtpy_esp32c3/partitions.bin
